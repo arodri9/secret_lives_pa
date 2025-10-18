@@ -20,7 +20,7 @@ possible_events = [
     "Preliminary Arraignment",
 ]
 partial_events = ["Preliminary", "Plea", "Parole", "Formal", "Status", "Bail"]
-possible_statuses = ["Scheduled", "Completed", "Continued", "Cancelled"]
+possible_statuses = ["Scheduled", "Completed", "Continued", "Cancelled", "Moved"]
 
 # DOCKET ENTRY INFORMATION
 possible_entries = [
@@ -45,6 +45,7 @@ possible_entries = [
     "Fingerprint Ordered",
     "Fingerprint order Issues",
     "Disposition Cancelled",
+    "Commitment Cancelled" # AR added
 ]
 # ATTORNEY INFORMATION section
 attorney_titles = [
@@ -55,7 +56,30 @@ attorney_titles = [
     "Court Appointed",
 ]
 
+# DISPOSITION/SENTENCING DETAILS section
+possible_sentencing_events = [
+    "ARD - County Open",
+    "Guilty Plea",
+    "Guilty Plea (Lower Court)",
+    "Guilty Plea- Negotiated",
+    "Lower Court Proceeding (generic)",
+    "Move to Non-Traffic",
+    "Proceed to Court",
+    "Proceed to Court (Arraignment Waived)",
+    "Waived for Court",
+    "Waived for Court (Lower Court)"
+]
+possible_sentencing_events = sorted(possible_sentencing_events, key=len, reverse=True)
 
+possible_sentences = [
+    "Confinement",
+    "No Further Penalty",
+    "Probation",
+    "ARD",
+    "ARD - DUI"
+]
+
+# Begin Parser
 def extract_text_from_pdf(pdf_path) -> str:
     """Extracts text from a PDF file."""
     pages = pdfplumber.open(pdf_path).pages
@@ -124,6 +148,7 @@ def extract_defendant_information(text: str) -> dict[str, str | None]:
         - "dob" (str or None): The date of birth of the defendant.
         - "race" (str or None): The race of the defendant.
         - "sex" (str or None): The sex of the defendant.
+        - "address" (str or None: The addresss of the defendant.
         - "counsel_advised" (str or None): Whether the defendant was advised of their right to apply for assignment of counsel.
         - "defender_requested" (str or None): Whether the defendant requested a public defender.
         - "application_provided" (str or None): Whether an application was provided for the appointment of a public defender.
@@ -133,6 +158,7 @@ def extract_defendant_information(text: str) -> dict[str, str | None]:
     dob_pattern = r"Date of Birth:\s*([\d/]+)"
     race_pattern = r"Race:\s*(\w+)"
     sex_pattern = r"Sex:\s*(\w+)"
+    address_pattern = r"City\/State\/Zip:\s*(([A-Za-z\s]+),\s*([A-Za-z]{2})\s*(\d{5}))" 
     counsel_pattern = (
         r"Advised of His Right to Apply for Assignment of Counsel\?\s*(\w+)"
     )
@@ -146,6 +172,7 @@ def extract_defendant_information(text: str) -> dict[str, str | None]:
     dob_match = re.search(dob_pattern, text, re.IGNORECASE)
     race_match = re.search(race_pattern, text, re.IGNORECASE)
     sex_match = re.search(sex_pattern, text, re.IGNORECASE)
+    address_match = re.search(address_pattern, text, re.IGNORECASE)
     counsel_match = re.search(counsel_pattern, text, re.IGNORECASE)
     defender_requested_match = re.search(
         defender_requested_pattern, text, re.IGNORECASE
@@ -159,6 +186,7 @@ def extract_defendant_information(text: str) -> dict[str, str | None]:
     dob = dob_match.group(1) if dob_match else None
     race = race_match.group(1) if race_match else None
     sex = sex_match.group(1) if sex_match else None
+    address = address_match.group(1) if address_match else None
     counsel = counsel_match.group(1) if counsel_match else None
     defender_requested = (
         defender_requested_match.group(1) if defender_requested_match else None
@@ -173,48 +201,378 @@ def extract_defendant_information(text: str) -> dict[str, str | None]:
         "dob": dob,
         "race": race,
         "sex": sex,
+        "address": address,
         "counsel_advised": counsel,
         "defender_requested": defender_requested,
         "application_provided": application_provided,
         "was_fingerprinted": fingerprinted,
     }
-
     # Print the extracted information
+    extracted_info 
+        
     return extracted_info
 
 
+
+def extract_case_information(text: str) -> dict[str, str | None]:
+    """Extracts information from the CASE INFORMATION section.
+
+    Args:
+        text (str): The text containing case information.
+
+    Returns:
+        dict: A dictionary containing the extracted information with the following keys:
+        - "judge" (str or None): The name of the judge 
+        - "otn" (str or None): The offender tracking number
+        - "initial_authority" (str or None): The initial issuing authority
+        - "arresting_agency" (str or None): The agency that performed the arrest
+        - "complaint_citation_no" (str or None): The complaint AND/OR citation number
+        - "file_date" (str or None): The date when the charges were filed
+        - "initiation_date" (str or None): The date when the complaint was initiated
+        - "issue_date" (str or None): The date when an order was issued by the court
+        - "originating_docket_no" (str or None): The original docket number for linking dockets
+        - "otn" (str or None): The offense tracking number.
+        - "lotn" (str or None): The local offense tracking number
+        - "final_authority" (str or None): The final issuing authority
+        - "arresting_officer" (str or None): The officer who performed the arrest
+        - "incident_no" (str or None): The incident number
+        - "township" (str or None): The township in which the arrest occurred
+        
+    """
+    # Define regular expressions to extract the required information
+    # otn_pattern = r"OTN(?:/LOTN)?:\s*([a-zA-Z]\s*[A-Z0-9\-]+)(?:/[a-zA-Z]\s*[A-Z0-9\-]+)?"
+    judge_assigned_pattern = r"Judge\s*Assigned:\s*([A-Za-z ,.'\-]+)(?=\s+Date Filed|$)"
+    intitial_authority_pattern = r"Initial\s*Issuing\s*Authority:\s*([A-Za-z ,.'\-]+)(?=\s+Final Issuing Authority|$)"
+    arresting_agency_pattern = r"Arresting Agency:\s*([A-Za-z ]+)(?=\s+Arresting Officer|$)"
+    complaint_citation_no_pattern = r"Complaint(?:/Citation)? No\.\s*:\s*([A-Z0-9\-]+)"
+    file_date_pattern = r"Date Filed:\s*([\d/]+)"
+    initiation_date_pattern = r"Initiation Date:\s*([\d/]+)"
+    issue_date_pattern = r"Issue Date:\s*([\d/]+)"
+    originating_docket_no_pattern = r"Originating\s*Docket\s*No:\s*([A-Z0-9\-]+)"
+    otn_pattern = r"OTN:\s*([A-Za-z]\s*[0-9]+-[0-9])"
+    lotn_pattern = r"LOTN:\s*([A-Za-z]\s*[0-9]+-[0-9])"
+    final_authority_pattern = r"Final\s*Issuing\s*Authority:\s*([A-Za-z ,.'\-]+)"
+    arresting_officer_pattern = r"Arresting\s*Officer:\s*([A-Za-z ,.'\-]+)"
+    incident_no_pattern = r"Incident\s*(?:Number)?(?:No\.)?:\s*([A-Z0-9\-]+)(?=\s+County|$)"
+    township_pattern = r"Township:\s*([A-Za-z ]+)" 
+    
+    # Extract the information using the regular expressions
+    # otn_match = re.search(otn_pattern, text, re.IGNORECASE)
+    judge_assigned_match = re.search(judge_assigned_pattern, text, re.IGNORECASE)
+    initial_authority_match = re.search(intitial_authority_pattern, text, re.IGNORECASE)
+    arresting_agency_match = re.search(arresting_agency_pattern, text, re.IGNORECASE)
+    complaint_citation_no_match = re.search(complaint_citation_no_pattern, text, re.IGNORECASE)
+    file_date_match = re.search(file_date_pattern, text, re.IGNORECASE)
+    initiation_date_match = re.search(initiation_date_pattern, text, re.IGNORECASE)
+    issue_date_match = re.search(issue_date_pattern, text, re.IGNORECASE)
+    originating_docket_no_match = re.search(originating_docket_no_pattern, text, re.IGNORECASE)
+    otn_match = re.search(otn_pattern, text, re.IGNORECASE)
+    lotn_match = re.search(lotn_pattern, text, re.IGNORECASE)
+    final_authority_match = re.search(final_authority_pattern, text, re.IGNORECASE)
+    arresting_officer_match = re.search(arresting_officer_pattern, text, re.IGNORECASE)
+    incident_no_match = re.search(incident_no_pattern, text, re.IGNORECASE)
+    township_match = re.search(township_pattern, text, re.IGNORECASE)
+    
+    # Get the matched groups
+    # otn = otn_match.group(1) if otn_match else None
+    judge_assigned = judge_assigned_match.group(1) if judge_assigned_match else None
+    initial_authority = initial_authority_match.group(1) if initial_authority_match else None
+    arresting_agency = arresting_agency_match.group(1).strip() if arresting_agency_match else None
+    complaint_citation_no = complaint_citation_no_match.group(1) if complaint_citation_no_match else None
+    file_date = file_date_match.group(1) if file_date_match else None
+    initiation_date = initiation_date_match.group(1) if initiation_date_match else None
+    issue_date = issue_date_match.group(1) if issue_date_match else None
+    originating_docket_no = originating_docket_no_match.group(1) if originating_docket_no_match else None
+    otn = otn_match.group(1) if otn_match else None
+    lotn = lotn_match.group(1) if lotn_match else None
+    final_authority = final_authority_match.group(1) if final_authority_match else None
+    arresting_officer = arresting_officer_match.group(1).strip() if arresting_officer_match else None
+    incident_no = incident_no_match.group(1) if incident_no_match else None
+    township = township_match.group(1).strip() if township_match else None
+    
+    # Store the extracted information in a dictionary
+    extracted_case_info = {
+        "judge_assigned": judge_assigned,
+        "initial_authority": initial_authority,
+        "arresting_agency": arresting_agency,
+        "complaint_citation_no": complaint_citation_no,
+        "file_date": file_date,
+        "initiation_date": initiation_date,
+        "issue_date": issue_date,
+        "originating_docket_no": originating_docket_no,
+        "otn": otn, 
+        "lotn": lotn,
+        "final_authority": final_authority,
+        "arresting_officer": arresting_officer,
+        "incident_no": incident_no,
+        "township": township
+    }
+    # Print the extracted information
+    extracted_case_info 
+        
+    return extracted_case_info
+    
+    
+
 def extract_charges_MC(text: str) -> dict:
-    """Extracts the charges from the CHARGES section for PDFs with _MC_ or _CP- in name."""
+    """Extracts the charges from the CHARGES section for PDFs with _MC_ or _CP- in name.
+    Args:
+        text (str): The text containing charge information.
+
+    Returns:
+        dict: A dictionary containing the extracted information with the following keys:
+        - "seq" (str or None): The sequence of the charge within a judicial proceeding
+        - "orig_seq" (str or None): The original sequence of the charge within a judicial proceeding
+        - "grade" (str or None): The offense grade to indicate the severity of the charge
+        - "statute" (str or None): The statute violated
+        - "statute_description" (str or None): The description of the statute violated
+        - "offense_date" (str or None): The date when the offense occurred
+        - "OTN" (str or None): The offense tracking number
+    
+    """
     pattern = re.compile(
-        r"(?P<Seq>\d+)\s+(?P<Orig_Seq>\d+)\s+(?P<Grade>\w*)\s+(?P<Statute>\d+\s§\s\d+(?:\s§§\s\w*\**)?|\d+\s§\s\d+)\s+(?P<Statute_Description>.+?)\s+(?P<Offense_Dt>\d{2}/\d{2}/\d{4})\s+(?P<OTN>\w+\s\d+-\d+)",
+        r"(?P<seq>\d+)\s+(?P<orig_seq>\d+)\s+(?P<grade>\w*)\s+(?P<statute>\d+\s§\s\d+(?:\s§§\s\w*\**)?|\d+\s§\s\d+)\s+(?P<statute_description>.+?)\s+(?P<offense_date>\d{2}/\d{2}/\d{4})\s+(?P<OTN>\w+\s\d+-\d+)",
         re.MULTILINE,
     )
     matches = pattern.findall(text)
     return pd.DataFrame(
         matches,
         columns=[
-            "Seq",
-            "Orig Seq",
-            "Grade",
-            "Statute",
-            "Statute Description",
-            "Offense Dt.",
+            "seq",
+            "orig_seq",
+            "grade",
+            "statute",
+            "statute_description",
+            "offense_date",
             "OTN",
         ],
-    ).to_json(orient="records")
+    ).to_dict(orient="records")
 
 
-def extract_charges_MJ(text: str) -> dict:
-    """Extracts the charges from the CHARGES section for PDFs with _MJ_ in name."""
+def extract_sentencing_disposition(text: str) -> dict:
+    """Extracts sentencing decisions from the DISPOSITION SENTENCING/PENALTIES section.
+    Args:
+        text (str): The text containing disposition information for sentencing and penalties.
+
+    Returns:
+        dict: A dictionary containing the extracted information with the following keys:
+        - "seq" (str or None): The sequence of the charge within a judicial proceeding
+        - "description" (str or None): The description of the offense
+        - "disposition" (str or None): The disposition for the given offense
+        - "grade" (str or None): The offense grade to indicate the severity of the charge
+        - "statute" (str or None): The statute violated
+        - "sentencing_judge" (str or None): The judge who issued the sentence
+        - "sentence_date" (str or None): The date when the sentence was issued
+        - "credit_time_served" (str or None): Any number of days that the defendant has already served for their sentence
+    
+    """
+    disposition = []
+    current_disposition = None
+    current_charge = None
+
+    def line_starts_disposition(line):
+    # Matches if line begins with a known disposition keyword
+        return any(line.startswith(keyword) for keyword in possible_sentencing_events)
+
+    def get_disposition(line):
+        return next((kw for kw in possible_sentencing_events if line.startswith(kw)), None)
+
+    def get_presence(line):
+        if "Defendant Was Present" in line:
+            return "Defendant Was Present"
+        if "Defendant Was Not Present" in line:
+            return "Defendant Was Not Present"
+        return None
+
+    def get_event_type(line):
+        date_match = re.search(r"\d{2}/\d{2}/\d{4}", line)
+        if date_match:
+            return line[:date_match.start()].strip()
+        return None
+
+    def get_date(line):
+        match = re.search(r"\d{2}/\d{2}/\d{4}", line)
+        return match.group() if match else None
+
+    def get_final_status(line):
+        if "Final Disposition" in line:
+            return "Final"
+        elif "Not Final" in line:
+            return "Not Final"
+        return None
+
+    def is_charge_line(line):
+        return re.match(r"^\d+\s*/", line) is not None
+
+    def is_judge_line(line):
+        return re.match(r"^[A-Z][a-z]+, [A-Z][a-z]+", line) is not None
+
+    def extract_judge(line):
+        return line.strip()
+
+    def extract_judge_date(line):
+        match = re.search(r"\d{2}/\d{2}/\d{4}", line)
+        return match.group() if match else None
+    
+    def is_condition_line(line):
+        return (
+            line.startswith("That")
+            or "Pay" in line
+            or "Costs" in line
+            or "Defendant is" in line
+            or "Recieve" in line
+        )
+
+
+    lines = text.splitlines()
+    for line in lines:
+        line = line.strip()
+        if not line:
+            continue
+
+        # --- Start of new disposition ---
+        if line_starts_disposition(line):
+            if current_disposition:
+                disposition.append(current_disposition)
+            current_disposition = {
+                "disposition": get_disposition(line),
+                "defendant_presence": get_presence(line),
+                "event_information": {
+                    "event_type": get_event_type(line),
+                    "disposition_date": get_date(line),
+                    "final_disposition": get_final_status(line),
+                    "charges": []
+                }
+            }
+            current_charge = None
+            continue
+
+        # --- Charge line ---
+        if is_charge_line(line):
+            parts = line.split()
+            seq = parts[0]
+
+            # Look for event keyword inside this charge line
+            event_in_charge = next((kw for kw in possible_sentencing_events if kw in line), None)
+
+            # Detect grade (F, F1, M, M1, S, etc.)
+            grade_idx = None
+            for i, token in enumerate(parts):
+                if re.match(r"^[FSM]\d?$", token):  # F3, M1, S, etc.
+                    grade_idx = i
+                    break
+
+            description = None
+            offense_disposition = None
+            grade = None
+            statute = None
+
+            if grade_idx and grade_idx >= 2:
+                if event_in_charge:
+                    before, after = line.split(event_in_charge, 1)
+                    description = before.split("/", 1)[-1].strip()
+                    grade = parts[grade_idx]
+                    statute = " ".join(parts[grade_idx + 1:]).strip()
+                    offense_disposition = event_in_charge.strip()
+                else:
+                    description = " ".join(parts[2:grade_idx])
+                    grade = parts[grade_idx]
+                    statute = " ".join(parts[grade_idx + 1:]).strip()
+            else:
+                description = " ".join(parts[2:])
+                offense_disposition = event_in_charge
+
+            charge = {
+                "seq": seq,
+                "description": description.strip() if description else None,
+                "offense_disposition": offense_disposition,
+                "grade": grade,
+                "statute": statute,
+                "sentencing_judge": None,
+                "sentence_date": None,
+                "sentences": [],
+                "conditions": []
+            }
+
+            current_disposition["event_information"]["charges"].append(charge)
+            current_charge = charge
+            continue
+
+        # --- Sentencing judge ---
+        if is_judge_line(line) and current_charge:
+            current_charge["sentencing_judge"] = extract_judge(line)
+            current_charge["sentence_date"] = extract_judge_date(line)
+            continue
+
+        # --- Sentence line ---
+        if any(word in line for word in possible_sentences) and current_charge:
+            parts = line.split()
+
+            # Sentence type
+            sentence_in_charge = next((kw for kw in possible_sentences if kw in line), None)
+
+            # Sentence length
+            sentence_length = None
+            for token in parts:
+                match = re.match(r"(\d+(?:\.\d{2})?)\s*(Months?|Days?)", token)
+                if match:
+                    sentence_length = match.group()
+                    break
+
+            # Sentence date
+            sentence_date = next((t for t in parts if re.match(r"\d{2}/\d{2}/\d{4}", t)), None)
+
+            current_charge["sentences"].append({
+                "sentence": sentence_in_charge,
+                "sentence_length": sentence_length,
+                "sentence_date": sentence_date
+            })
+            continue
+
+        # --- Condition line ---
+        if is_condition_line(line) and current_charge:
+            current_charge["conditions"].append(line.strip())
+            continue
+
+    # --- Add last disposition ---
+    if current_disposition:
+        disposition.append(current_disposition)
+
+    return pd.DataFrame(disposition).to_dict(orient="records")
+
+
+
+
+def extract_confinement(text: str) -> dict:
+    """Extracts confinement information from the CONFINEMENT INFORMATION section.
+    Args:
+        text (str): The text containing confinement information.
+    Returns:
+        dict: A dictionary containing the extracted information with the following keys:
+        - "seq" (str or None): The sequence of the charge within a judicial proceeding
+        - "orig_seq" (str or None): The original sequence of the charge within a judicial proceeding
+        - "grade" (str or None): The offense grade to indicate the severity of the charge
+        - "statute" (str or None): The statute violated
+        - "statute_description" (str or None): The description of the offense
+        - "offense_date" (str or None): The date when the offense occurred
+        - "OTN" (str or None): The offense tracking number. 
+        
+    """
     pattern = re.compile(
-        r"(?P<Num>\d)(?P<Charge>\d+\s§\s\d+(?:\s§§\s\w*\**)?(?:\s\w*\s*)?)\s+(?P<Grade>\w*)\s+(?P<Description>.+?)\s+(?P<Offense_Dt>\d{2}/\d{2}/\d{4})\s+(?P<Disposition>.+)",
+        r"(?P<seq>\d+)\s+(?P<orig_seq>\d+)\s+(?P<grade>\w*)\s+(?P<statute>\d+\s§\s\d+(?:\s§§\s\w*\**)?|\d+\s§\s\d+)\s+(?P<statute_description>.+?)\s+(?P<offense_date>\d{2}/\d{2}/\d{4})\s+(?P<OTN>\w+\s\d+-\d+)",
         re.MULTILINE,
     )
     matches = pattern.findall(text)
     return pd.DataFrame(
         matches,
-        columns=["#", "Charge", "Grade", "Description", "Offense Dt.", "Disposition"],
-    ).to_json(orient="records")
+        columns=[
+            "Confinement Known As Of",
+            "Confinement Type",
+            "Destination Location",
+            "Confinement Reason",
+            "Still in Custody",
+        ],
+    ).to_dict(orient="records")
 
 
 def extract_status_information(text: str) -> tuple[str | None, dict]:
@@ -261,7 +619,7 @@ def extract_status_information(text: str) -> tuple[str | None, dict]:
     )
     status_df["processing_status"] = status_df["processing_status"].str.strip()
 
-    return case_status, arrest_date, status_df.to_json(orient="records")
+    return case_status, arrest_date, status_df.to_dict(orient="records")
 
 
 def extract_calendar_events(text: str) -> dict:
@@ -349,14 +707,14 @@ def extract_calendar_events(text: str) -> dict:
             cline = lines[i + 1].strip()
             if len(cline.split()) <= 3:
                 judge += " " + cline
-        judges.append(judge)
+        judges.append(judge if judge else None)
     # Initialize an empty DataFrame
     events_df = pd.DataFrame(
         list(zip(start_datetimes, event_types, rooms, judges, statuses)),
         columns=["start_datetime", "event_type", "room", "judge", "status"],
     )
 
-    return events_df.to_json(orient="records")
+    return events_df.to_dict(orient="records")
 
 
 def extract_case_participants(text) -> dict:
@@ -369,7 +727,7 @@ def extract_case_participants(text) -> dict:
             role, name = parts
             roles.append(role.strip())
             names.append(name.strip())
-    return pd.DataFrame({"role": roles, "name": names}).to_json(orient="records")
+    return pd.DataFrame({"role": roles, "name": names}).to_dict(orient="records")
 
 
 def extract_docket_entry(text: str, defendant_name: str) -> dict:
@@ -418,7 +776,7 @@ def extract_docket_entry(text: str, defendant_name: str) -> dict:
         filers.append(line)
     return pd.DataFrame(
         {"date": dates, "entry": entries, "applies_to": applies_to, "filer": filers}
-    ).to_json(orient="records")
+    ).to_dict(orient="records")
 
 
 def extract_entries(text: str) -> dict:
@@ -431,6 +789,9 @@ def extract_entries(text: str) -> dict:
         - "filed_by" (str)
         - "entry_text" (str)
     """
+    if not text:
+        return []
+    
     pattern = r"(\d+)\s+(\d{2}/\d{2}/\d{4})\s+(\d{2}/\d{2}/\d{4})?\s+(.*?)\n\s+(.*?)\n\s+(.*?)\n"
     matches = re.findall(pattern, text, re.DOTALL)
     cp_filed_dates = []
@@ -466,12 +827,16 @@ def extract_entries(text: str) -> dict:
             "filed_by": names,
             "entry_text": entry_texts,
         }
-    ).to_json(orient="records")
+    ).to_dict(orient="records")
 
 
 def extract_attorney_information(text: str) -> dict:
     """Extracts the attorney information from ATTORNEY INFORMATION section."""
+    if not text.strip():
+        return []
     lines = [line.strip() for line in text.strip().split("\n") if line.strip()]
+    if not lines:
+        return []
     titles = []
     names = []
     stop_mark = -1
@@ -505,19 +870,28 @@ def extract_attorney_information(text: str) -> dict:
         return pd.DataFrame({"title": titles, "name": [""] * len(titles)})
     if not len(names):
         names = [name.strip() for name in lines[1].split("Name:") if len(name.strip())]
-    return pd.DataFrame({"title": titles, "name": names}).to_json(orient="records")
+    if len(titles) != len(names):
+        print(f"[WARNING] Mismatch: titles={len(titles)}, names={len(names)}")
+    max_len = max(len(titles), len(names))
+    titles += [""] * (max_len - len(titles))
+    names += [""] * (max_len - len(names))
+    return pd.DataFrame({"title": titles, "name": names}).to_dict(orient="records")
 
 
 def extract_bail(text: str) -> dict[str, str]:
     """Extracts the bail information from the BAIL section."""
     lines = text.strip().split("\n")
-    bail_set_pattern = re.compile(r"Bail Set:\s+Nebbia Status:\s*(\w+)")
+    bail_set_pattern = re.compile(r"Bail Set:\s+Nebbia Status:\s*(\w+)") 
     action_pattern = re.compile(
-        r"(\w+)\s+(\d{2}/\d{2}/\d{4})\s+(\w+)\s+(.+?)\s+(\$[\d,\.]+|\d+\.\d+%?\s*\$[\d,\.]+|\$0\.00)"
+        r"(Set|Revoke and Forfeit|Change Bail Type)\s+(\d{2}/\d{2}/\d{4})\s+(\w+)\s+(.+?)\s+(\$[\d,\.]+|\d+\.\d+%?\s*\$[\d,\.]+|\$0\.00)"
+    )
+    surety_pattern = re.compile(
+        r"(Self|Other)\s*([A-Za-z ,.'\-]+)\s*(Posted|Not Posted)\s*(\d{2}/\d{2}/\d{4})\s*([A-Za-z ]+?)\s+\$(\d{1,3}(?:,\d{3})*\.\d{2})"
     )
 
     nebbia_status = None
     actions = []
+    surety = []
 
     for line in lines:
         bail_set_match = bail_set_pattern.search(line)
@@ -539,8 +913,27 @@ def extract_bail(text: str) -> dict[str, str]:
                     "amount": amount,
                 }
             )
+        surety_match = surety_pattern.search(line)
+        if surety_match:
+            surety_type = surety_match.group(1)
+            surety_name = surety_match.group(2)
+            surety_posting_status = surety_match.group(3)
+            surety_posting_date = surety_match.group(4)
+            surety_security_type = surety_match.group(5)
+            surety_security_amount = surety_match.group(6)
+            surety.append(
+                {
+                    "surety_type": surety_type,
+                    "surety_name": surety_name,
+                    "surety_posting_status": surety_posting_status,
+                    "surety_posting_date": surety_posting_date,
+                    "surety_security_type": surety_security_type,
+                    "surety_security_amount": surety_security_amount,
+                }
+            )
 
-    return {"nebbia_status": nebbia_status, "actions": actions}
+
+    return {"nebbia_status": nebbia_status, "actions": actions, "surety": surety}
 
 
 def extract_payment_plan_summary(text: str) -> dict:
@@ -597,9 +990,24 @@ def extract_payment_plan_summary(text: str) -> dict:
         "next_due_amt": next_due_amt,
         "payment_plan_lines": pd.DataFrame(
             {"date": dates, "name": names, "amount": vals}
-            ).to_json(orient="records")
+            ).to_dict(orient="records")
     }
 
+def extract_case_financial_info(text:str) -> dict: # AR: What I am currently working on 
+    """ Extract case financial information, and line items
+    
+    Returns:
+        dict: Containing the extracted case financial information with the following columns:
+        - "costs_fees" (str)
+        - "assessment" (float)
+        - "payments" (float)
+        - "adjustments" (float)
+        - "non-monetary_payments" (float)
+        - "balance" (float)
+        
+    """
+    pattern = re.compile(
+    )
 
 def extract_all(pdf_path: str) -> dict[str, str | dict]:
     """Extracts all relevant information from a PDF file."""
@@ -608,6 +1016,11 @@ def extract_all(pdf_path: str) -> dict[str, str | dict]:
     defendant_info = (
         extract_defendant_information(sections.get("DEFENDANT INFORMATION", ""))
         if "DEFENDANT INFORMATION" in sections
+        else None
+    )
+    extracted_case_info = (
+        extract_case_information(sections.get("CASE INFORMATION", ""))
+        if "CASE INFORMATION" in sections
         else None
     )
     case_status, arrest_date, status_info = (
@@ -637,21 +1050,21 @@ def extract_all(pdf_path: str) -> dict[str, str | dict]:
         if "ATTORNEY INFORMATION" in sections
         else None
     )
-    bail_info = extract_bail(sections.get("BAIL", "")) if "BAIL" in sections else None
-    if "_MC_" or "_CP-" in pdf_path:
-        charges = (
-            extract_charges_MC(sections.get("CHARGES", ""))
-            if "CHARGES" in sections
-            else None
-        )
-    elif "_MJ_" in pdf_path:
-        charges = (
-            extract_charges_MJ(sections.get("CHARGES", ""))
-            if "CHARGES" in sections
-            else None
-        )
-    else:
-        charges = None
+    bail_info = (
+        extract_bail(sections.get("BAIL", "")) 
+        if "BAIL" in sections 
+        else None
+    )
+    charges = (
+        extract_charges_MC(sections.get("CHARGES", ""))
+        if "CHARGES" in sections
+        else None
+    )
+    sentencing = (
+        extract_sentencing_disposition(sections.get("DISPOSITION SENTENCING/PENALTIES", ""))
+        if "DISPOSITION SENTENCING/PENALTIES" in sections
+        else None
+    )
     payment_plan_summary = (
         extract_payment_plan_summary(sections.get("PAYMENT PLAN SUMMARY", ""))
         if "PAYMENT PLAN SUMMARY" in sections
@@ -659,6 +1072,7 @@ def extract_all(pdf_path: str) -> dict[str, str | dict]:
     )
     return {
         "defendant_info": defendant_info,
+        "extracted_case info": extracted_case_info,
         "case_status": case_status,
         "arrest_date": arrest_date,
         "status_info": status_info,
@@ -668,5 +1082,6 @@ def extract_all(pdf_path: str) -> dict[str, str | dict]:
         "attorney_info": attorney_info,
         "bail_info": bail_info,
         "charges": charges,
+        "sentencing": sentencing,
         "payment_plan_summary": payment_plan_summary,
     }
